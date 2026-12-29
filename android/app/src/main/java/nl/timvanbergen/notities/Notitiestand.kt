@@ -39,6 +39,10 @@ sealed class Blad {
     class Labels(val id: String) : Blad()
     class Versies(val id: String) : Blad()
     class Delen(val id: String) : Blad()
+    /** Alles wat je met een notitie kunt doen, met de kleuren bovenaan. */
+    class Opties(val id: String) : Blad()
+    /** Archief, prullenbak, thema en account: achter je naam rechtsboven. */
+    data object Menu : Blad()
     data object LabelsBeheren : Blad()
     data object Instellingen : Blad()
 }
@@ -375,6 +379,11 @@ class Notitiestand(app: Application) : AndroidViewModel(app) {
         zet(k)
         openNotitie(k.id)
         meldingen.toon("Kopie gemaakt")
+    }
+
+    /** Een item afvinken, ook vanaf de kaart in het overzicht. */
+    fun vink(id: String, nr: Int) = wijzig(id, tijd = true) { n ->
+        n.copy(tekst = items(n.tekst).mapIndexed { i, it -> if (i == nr) it.copy(klaar = !it.klaar) else it }.alsTekst())
     }
 
     fun leesstand(id: String, aan: Boolean) { lezen = if (aan) lezen + id else lezen - id }

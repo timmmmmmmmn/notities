@@ -4,6 +4,7 @@ private fun rond(x: Float, y: Float, r: Float) = "M${x - r} ${y}a$r $r 0 1 0 ${r
 
 /** Lijn-iconen (24×24) als SVG-paden, dezelfde als op de website; ook het glazen menu kan hiermee overweg. */
 object Iconen {
+    const val gear = "M4 7h9M17 7h3M4 17h3M11 17h9M15 4.500a2.500 2.500 0 1 1 0 5a2.500 2.500 0 0 1 0-5zM9 14.500a2.500 2.500 0 1 1 0 5a2.500 2.500 0 0 1 0-5z"
     val list = "M9 6h11M9 12h11M9 18h11" + rond(4.5f, 6f, 1.2f) + rond(4.5f, 12f, 1.2f) + rond(4.5f, 18f, 1.2f)
     val more = rond(5.5f, 12f, 1.6f) + rond(12f, 12f, 1.6f) + rond(18.5f, 12f, 1.6f)
     val eye = "M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z" + rond(12f, 12f, 3f)
@@ -23,7 +24,7 @@ object Iconen {
     const val history = "M4 12a8 8 0 1 0 2.3-5.6M4 4v4h4M12 8v4l3 2"
     const val pencil = "M4 20h4L19 9l-4-4L4 16v4zM13.5 6.5l4 4"
     const val check = "M4.5 12.8 9.8 18.5 19.5 5.5"
-    const val grid = "M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z"
+    const val grid = "M4 5.200A1.200 1.200 0 0 1 5.200 4h3.600A1.200 1.200 0 0 1 10 5.200v3.600A1.200 1.200 0 0 1 8.800 10H5.200A1.200 1.200 0 0 1 4 8.800zM14 5.200A1.200 1.200 0 0 1 15.200 4h3.600A1.200 1.200 0 0 1 20 5.200v3.600a1.200 1.200 0 0 1-1.200 1.200h-3.600A1.200 1.200 0 0 1 14 8.800zM4 15.200A1.200 1.200 0 0 1 5.200 14h3.600a1.200 1.200 0 0 1 1.200 1.200v3.600A1.200 1.200 0 0 1 8.800 20H5.200A1.200 1.200 0 0 1 4 18.800zM14 15.200a1.200 1.200 0 0 1 1.200-1.200h3.600a1.200 1.200 0 0 1 1.200 1.200v3.600a1.200 1.200 0 0 1-1.200 1.200h-3.600a1.200 1.200 0 0 1-1.200-1.200z"
     const val rows = "M4 5h16M4 12h16M4 19h16"
     const val sort = "M7 4v16M3 16l4 4 4-4M17 20V4M13 8l4-4 4 4"
     const val download = "M12 4v11M8 11l4 4 4-4M5 19h14"
@@ -31,6 +32,8 @@ object Iconen {
     const val person = "M12 4.5a3.5 3.5 0 1 1 0 7a3.5 3.5 0 0 1 0-7zM5 20c1-4 4-5.5 7-5.5s6 1.5 7 5.5"
     const val keyboard = "M3 6h18v12H3zM7 10h.01M11 10h.01M15 10h.01M7 14h10"
     const val back = "M15 5l-7 7 7 7"
+    const val left = back
+    const val right = "M9 5l7 7-7 7"
     const val next = "M9 5l7 7-7 7"
     const val close = "M6 6l12 12M18 6 6 18"
     const val bold = "M7 5h6a3.5 3.5 0 0 1 0 7H7zM7 12h7a3.5 3.5 0 0 1 0 7H7z"

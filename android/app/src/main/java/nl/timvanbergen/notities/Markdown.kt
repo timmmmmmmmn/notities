@@ -119,7 +119,7 @@ fun Leesweergave(tekst: String, modifier: Modifier = Modifier, vink: ((Int, Bool
                 val dicht = Modifier.padding(top = if (i == 0) 0.dp else if (alles[i - 1]::class == b::class) 3.dp else 12.dp)
                 when (b) {
                     is Blok.Alinea -> BasicText(remember(b, p) { inline(b.tekst, p) }, ruim, lees)
-                    is Blok.Kop -> BasicText(remember(b, p) { inline(b.tekst, p) }, Modifier.padding(top = if (i == 0) 0.dp else 22.dp), stijl(listOf(29, 24, 20)[b.diepte - 1], letters = Letters.groot, regel = 1.25f))
+                    is Blok.Kop -> BasicText(remember(b, p) { inline(b.tekst, p) }, Modifier.padding(top = if (i == 0) 0.dp else 22.dp), stijl(listOf(28, 23, 19)[b.diepte - 1], dikte = FontWeight.Bold, letters = Letters.groot, regel = 1.25f))
                     is Blok.Punt -> Row(dicht) {
                         Tekst(b.merk, 18, p.accentInkt, FontWeight.SemiBold, Modifier.widthIn(min = 24.dp).padding(end = 8.dp), regel = 1.6f)
                         BasicText(remember(b, p) { inline(b.tekst, p) }, Modifier.weight(1f), lees)

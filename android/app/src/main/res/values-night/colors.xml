@@ -1,4 +1,4 @@
 <resources>
-    <color name="page_bg">#141311</color>
-    <color name="accent">#E0575C</color>
+    <color name="page_bg">#000000</color>
+    <color name="accent">#E5484D</color>
 </resources>

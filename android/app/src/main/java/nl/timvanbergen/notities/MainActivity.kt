@@ -64,7 +64,7 @@ class MainActivity : ComponentActivity() {
             Thema(donker) {
                 val p = LocalPalet.current
                 CompositionLocalProvider(LocalMenu provides menu) {
-                    val lichteIconen = donker || (stand.beeld == Beeld.Inloggen && stand.pdf == null)
+                    val lichteIconen = donker
                     LaunchedEffect(donker, lichteIconen) {
                         WindowCompat.getInsetsController(window, eigen).apply { isAppearanceLightStatusBars = !lichteIconen; isAppearanceLightNavigationBars = !lichteIconen }
                         window.setBackgroundDrawable(ColorDrawable(p.bg.toArgb()))
@@ -78,7 +78,7 @@ class MainActivity : ComponentActivity() {
                         when (stand.beeld) {
                             Beeld.Laden -> Unit
                             Beeld.Inloggen -> Inloggen(stand)
-                            Beeld.Notities -> Hoofdscherm(stand, ::zoekUpdate)
+                            Beeld.Notities -> Hoofdscherm(stand)
                         }
                         stand.pdf?.let { Pdfscherm(stand, it) }
                         if (stand.beeld == Beeld.Notities) Bladen(stand, ::zoekUpdate)

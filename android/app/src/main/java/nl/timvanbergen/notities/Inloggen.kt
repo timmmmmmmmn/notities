@@ -33,12 +33,10 @@ fun Inloggen(stand: Notitiestand) {
     var nieuw by rememberSaveable { mutableStateOf(false) }
     var wacht by rememberSaveable { mutableStateOf(false) }
     BackHandler(nieuw || wacht) { nieuw = false; wacht = false }
-    val rood = Color(0xFFA51C22)
-    val creme = Color(0xFFFBF6DC)
-    Box(Modifier.fillMaxSize().background(rood).systemBarsPadding().imePadding(), contentAlignment = Alignment.Center) {
-        Column(Modifier.widthIn(max = 460.dp).fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp, 24.dp), Arrangement.spacedBy(20.dp), Alignment.CenterHorizontally) {
-            Tekst("Notities", 44, creme, letters = Letters.groot)
-            Column(Modifier.fillMaxWidth().background(p.vlak2, RoundedCornerShape(32.dp)).padding(24.dp), Arrangement.spacedBy(16.dp)) {
+    Box(Modifier.fillMaxSize().background(p.bg).hemel(Color(0xFFE5383B), Color(0xFFFF8A3D), 420.dp, p.donker).systemBarsPadding().imePadding(), contentAlignment = Alignment.Center) {
+        Column(Modifier.widthIn(max = 460.dp).fillMaxWidth().verticalScroll(rememberScrollState()).padding(26.dp, 24.dp), Arrangement.spacedBy(20.dp)) {
+            Box(Modifier.size(70.dp).background(Color(0xFFA51C22), RoundedCornerShape(20.dp)), contentAlignment = Alignment.Center) { Icoon(Iconen.note, 36.dp, Color(0xFFFBF6DC), 1.8f) }
+            Column(Modifier.fillMaxWidth(), Arrangement.spacedBy(16.dp)) {
                 when {
                     wacht -> Wachten { wacht = false; nieuw = false }
                     nieuw -> Registreren(stand, { nieuw = false }) { wacht = true }
@@ -51,7 +49,7 @@ fun Inloggen(stand: Notitiestand) {
 
 @Composable
 private fun Kopregel(titel: String, onder: String) = Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-    Tekst(titel, 30, letters = Letters.groot, regel = 1.1f)
+    Tekst(titel, 42, dikte = FontWeight.Bold, letters = Letters.groot, regel = 1.1f)
     Tekst(onder, 15, LocalPalet.current.stil)
 }
 

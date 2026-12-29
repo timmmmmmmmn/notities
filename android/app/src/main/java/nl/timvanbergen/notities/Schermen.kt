@@ -39,6 +39,7 @@ import androidx.compose.ui.text.input.TextFieldValue
 import kotlinx.coroutines.delay
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Brush
@@ -66,11 +67,23 @@ import nl.timvanbergen.notities.ui.*
 
 const val BRONCODE = "https://github.com/timmmmmmmmn/notities"
 
+/** Elk tabblad heeft zijn eigen lucht bovenin. */
+private fun lucht(o: Overzicht) = when (o) {
+    Overzicht.Notities -> Duo(Color(0xFFE5383B), Color(0xFFFF8A3D))
+    Overzicht.Lijsten -> Duo(Color(0xFF2EC27E), Color(0xFF00A7C4))
+    Overzicht.Gepland -> Duo(Color(0xFF5B6CFF), Color(0xFFB45CF6))
+    Overzicht.Gedeeld -> Duo(Color(0xFF0A84FF), Color(0xFF30C9B0))
+    else -> Duo(Color(0xFF7D8894), Color(0xFF9A8F88))
+}
+
 @Composable
-fun Hoofdscherm(stand: Notitiestand, bijwerken: () -> Unit) {
+fun Hoofdscherm(stand: Notitiestand) {
     val p = LocalPalet.current
     val rooster = rememberLazyStaggeredGridState()
-    BoxWithConstraints(Modifier.fillMaxSize().background(p.bg)) {
+    val d = lucht(stand.overzicht)
+    val la by animateColorAsState(d.a, tween(600), label = "lucht a")
+    val lb by animateColorAsState(d.b, tween(600), label = "lucht b")
+    BoxWithConstraints(Modifier.fillMaxSize().background(p.bg).hemel(la, lb, 230.dp, p.donker)) {
         // Genoeg ruimte (tablet, uitgeklapt, liggend): de lijst links, de notitie rechts.
         val breed = maxWidth >= 720.dp
         val lijstbreedte = (maxWidth * .4f).coerceIn(340.dp, 440.dp)
@@ -82,12 +95,11 @@ fun Hoofdscherm(stand: Notitiestand, bijwerken: () -> Unit) {
         val lijst = @Composable { m: Modifier ->
             Box(m) {
                 Lijst(stand, rooster, breed)
-                Navigatie(stand, rooster, bijwerken, Modifier.align(Alignment.BottomCenter))
+                Navigatie(stand, rooster, Modifier.align(Alignment.BottomCenter))
             }
         }
         if (breed) Row(Modifier.fillMaxSize()) {
             lijst(Modifier.width(lijstbreedte).fillMaxHeight())
-            Box(Modifier.width(1.dp).fillMaxHeight().background(p.lijn))
             AnimatedContent(stand.openId, Modifier.weight(1f).fillMaxHeight(), transitionSpec = { fadeIn(tween(160)) togetherWith fadeOut(tween(120)) }, label = "notitie") { id ->
                 if (id == null) Leeg(stand) else key(id) { Editor(stand, id, smal = false) }
             }
@@ -121,48 +133,22 @@ private fun Leeg(stand: Notitiestand) {
 // ---------- Navigatie ----------
 
 @Composable
-private fun Navigatie(stand: Notitiestand, rooster: LazyStaggeredGridState, bijwerken: () -> Unit, modifier: Modifier) {
-    val menu = LocalMenu.current
-    val context = LocalContext.current
+private fun Navigatie(stand: Notitiestand, rooster: LazyStaggeredGridState, modifier: Modifier) {
     val focus = LocalFocusManager.current
     val scope = rememberCoroutineScope()
     Balk(
-        listOf(Tab("notities", "Notities", Iconen.note), Tab("lijsten", "Lijsten", Iconen.list), Tab("gepland", "Gepland", Iconen.bell), Tab("meer", "Meer", Iconen.more)),
-        when (stand.overzicht) { Overzicht.Notities -> "notities"; Overzicht.Lijsten -> "lijsten"; Overzicht.Gepland -> "gepland"; else -> "meer" },
+        listOf(Tab("Notities", "Notities", Iconen.note), Tab("Lijsten", "Lijsten", Iconen.checkbox), Tab("Gepland", "Gepland", Iconen.bell)),
+        stand.overzicht.name,
         if (stand.overzicht == Overzicht.Lijsten) "Nieuwe lijst" else "Nieuwe notitie",
-        { id, plek ->
+        { id, _ ->
             focus.clearFocus()
-            val naar = when (id) { "notities" -> Overzicht.Notities; "lijsten" -> Overzicht.Lijsten; "gepland" -> Overzicht.Gepland; else -> null }
-            when {
-                naar == null -> menu.open(plek) { meer(stand, context, bijwerken) }
-                // Nog een tik op hetzelfde tabblad: naar boven.
-                naar == stand.overzicht -> scope.launch { rooster.animateScrollToItem(0) }
-                else -> { stand.kies(naar); scope.launch { rooster.scrollToItem(0) } }
-            }
+            val naar = Overzicht.valueOf(id)
+            // Nog een tik op hetzelfde tabblad: naar boven.
+            if (naar == stand.overzicht) scope.launch { rooster.animateScrollToItem(0) }
+            else { stand.kies(naar); scope.launch { rooster.scrollToItem(0) } }
         },
         { focus.clearFocus(); stand.nieuw() },
         modifier,
-    )
-}
-
-private fun meer(stand: Notitiestand, context: Context, bijwerken: () -> Unit): List<Rij> {
-    fun aantal(n: Int) = if (n == 0) "Leeg" else "$n ${if (n == 1) "notitie" else "notities"}"
-    val alle = stand.notities.values
-    fun over(o: Overzicht, icoon: String, n: Int) = Rij(o.name, o.titel, aantal(n), icoon) { stand.kies(o) }
-    return listOf(
-        Rij("dag", "Dagnotitie van vandaag", icoon = Iconen.calendar) { stand.dagnotitie() },
-        Rij("lijst", "Nieuwe lijst", icoon = Iconen.list) { stand.nieuw(true) },
-        streepRij(),
-        over(Overzicht.Gedeeld, Iconen.person, alle.count { it.leeft && (it.vanAnder || it.gedeeld > 0) }),
-        over(Overzicht.Archief, Iconen.archive, alle.count { it.leeft && it.archief != null }),
-        over(Overzicht.Prullenbak, Iconen.trash, alle.count { !it.gewist && it.weg != null }),
-        Rij("labels", "Labels beheren", icoon = Iconen.tag) { stand.blad = Blad.LabelsBeheren },
-        streepRij(),
-        Rij("sync", "Nu synchroniseren", stand.staat(), Iconen.sync) { stand.stuur() },
-        Rij("alles", "Alles delen als tekst", "Markdown", Iconen.download) { deelAlles(context, stand) },
-        Rij("instellingen", "Instellingen", stand.ik?.naam, Iconen.person) { stand.blad = Blad.Instellingen },
-        Rij("update", "Zoeken naar updates", "Versie ${BuildConfig.VERSION_NAME}", Iconen.sync) { bijwerken() },
-        Rij("code", "Broncode", "GitHub", Iconen.code) { runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(BRONCODE))) } },
     )
 }
 
@@ -175,18 +161,18 @@ private fun Lijst(stand: Notitiestand, rooster: LazyStaggeredGridState, breed: B
     val zoek = stand.zoek.trim()
     val sys = WindowInsets.systemBars.union(WindowInsets.displayCutout)
     LaunchedEffect(zoek, stand.label, stand.volgorde) { rooster.scrollToItem(0) }
-    Box(Modifier.fillMaxSize().windowInsetsPadding(sys.only(if (breed) WindowInsetsSides.Start else WindowInsetsSides.Horizontal))) {
-        val boven = sys.asPaddingValues().calculateTopPadding()
+    Box(Modifier.fillMaxSize().windowInsetsPadding(sys.only((if (breed) WindowInsetsSides.Start else WindowInsetsSides.Horizontal) + WindowInsetsSides.Top))) {
+        Column(Modifier.fillMaxSize()) {
+        Kop(stand)
         LazyVerticalStaggeredGrid(
             if (stand.kaarten) StaggeredGridCells.Adaptive(158.dp) else StaggeredGridCells.Adaptive(if (breed) 300.dp else 340.dp),
             Modifier.fillMaxSize().imePadding(),
             state = rooster,
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = boven, bottom = balkRuimte()),
-            verticalItemSpacing = if (stand.kaarten) 10.dp else 6.dp,
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 2.dp, bottom = balkRuimte()),
+            verticalItemSpacing = if (stand.kaarten) 8.dp else 6.dp,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             val vol = StaggeredGridItemSpan.FullLine
-            item("kop", span = vol) { Kop(stand) }
             item("zoek", span = vol) { Zoekveld(stand) }
             if (stand.labels.isNotEmpty() && stand.overzicht != Overzicht.Prullenbak) item("labels", span = vol) { Labelrij(stand) }
             if (stand.overzicht == Overzicht.Prullenbak || stand.overzicht == Overzicht.Archief) item("uitleg", span = vol) { Uitleg(stand, notities.isNotEmpty()) }
@@ -196,7 +182,7 @@ private fun Lijst(stand: Notitiestand, rooster: LazyStaggeredGridState, breed: B
                 if (titel != null) item("kop-$titel", span = vol) { Kopje(titel, Modifier.animateItem().padding(start = 2.dp, top = 8.dp)) }
                 items(lijst, key = { it.id }) { n ->
                     val m = Modifier.animateItem()
-                    if (stand.kaarten) Kaart(stand, n, zoek, breed, m) else Regel(stand, n, zoek, breed, m)
+                    if (stand.kaarten) Notitiekaart(stand, n, zoek, breed, m) else Notitieregel(stand, n, zoek, breed, m)
                 }
             }
             when {
@@ -212,8 +198,7 @@ private fun Lijst(stand: Notitiestand, rooster: LazyStaggeredGridState, breed: B
                 else -> groep(null, notities)
             }
         }
-        // De lijst schuift onder de statusbalk weg.
-        Box(Modifier.fillMaxWidth().height(boven + 10.dp).background(Brush.verticalGradient(.6f to p.bg, 1f to p.bg.copy(alpha = 0f))))
+        }
     }
 }
 
@@ -221,18 +206,22 @@ private fun Lijst(stand: Notitiestand, rooster: LazyStaggeredGridState, breed: B
 private fun Kop(stand: Notitiestand) {
     val p = LocalPalet.current
     val menu = LocalMenu.current
-    Row(Modifier.fillMaxWidth().padding(start = 4.dp, top = 14.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-        AnimatedContent(
-            stand.label?.takeIf { stand.overzicht == Overzicht.Notities } ?: stand.overzicht.titel, Modifier.weight(1f),
-            transitionSpec = { fadeIn(tween(160)) togetherWith fadeOut(tween(100)) }, label = "titel",
-        ) { Tekst(it, 38, letters = Letters.groot, regels = 1, regel = 1.15f) }
-        val stip by animateColorAsState(if (!stand.online) p.stil.copy(alpha = .5f) else if (stand.mislukt) p.waarschuwing else if (stand.bezig || stand.wachtenden > 0) p.accent.copy(alpha = .55f) else p.ok, label = "stip")
-        Box(
-            Modifier.druk(schaal = .9f) { stand.meldingen.toon(stand.staat()); stand.stuur() }.size(36.dp).semantics { contentDescription = stand.staat() },
-            contentAlignment = Alignment.Center,
-        ) { Box(Modifier.size(9.dp).background(stip, CircleShape)) }
+    val focus = LocalFocusManager.current
+    val apart = stand.overzicht in listOf(Overzicht.Gedeeld, Overzicht.Archief, Overzicht.Prullenbak)
+    Row(Modifier.fillMaxWidth().padding(start = if (apart) 12.dp else 20.dp, end = 12.dp, top = 6.dp, bottom = 10.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+        if (apart) RondeKnop(Iconen.back, "Terug naar je notities", maat = 44.dp, vul = p.vlak) { stand.kies(Overzicht.Notities) }
+        Column(Modifier.weight(1f)) {
+            AnimatedContent(stand.overzicht.titel, transitionSpec = { fadeIn(tween(160)) togetherWith fadeOut(tween(100)) }, label = "titel") {
+                Tekst(it, 30, dikte = FontWeight.Bold, letters = Letters.groot, regels = 1, regel = 1.15f)
+            }
+            // Alleen als er iets is om te weten; anders gewoon het aantal.
+            val mis = !stand.online || stand.mislukt
+            val n = stand.zichtbaar.size
+            Tekst(if (mis) stand.staat() else if (n == 0) "Leeg" else "$n " + (if (stand.overzicht == Overzicht.Lijsten) "lijst" else if (stand.overzicht == Overzicht.Gepland) "herinnering" else "notitie") + (if (n == 1) "" else if (stand.overzicht == Overzicht.Notities || stand.overzicht > Overzicht.Gepland) "s" else "en"), 14, if (mis) p.gevaar else p.stil, FontWeight.Medium, regels = 1)
+        }
         Box(
             Modifier.menuKnop(label = "Weergave en sorteren") { plek ->
+                focus.clearFocus()
                 menu.open(plek) {
                     listOf(
                         kopRij("Weergave"),
@@ -241,9 +230,18 @@ private fun Kop(stand: Notitiestand) {
                         kopRij("Sorteren"),
                     ) + Volgorde.entries.map { v -> Rij(v.id, v.titel, vink = stand.volgorde == v) { stand.zetVolgorde(v) } }
                 }
-            }.size(42.dp).background(p.chip, CircleShape).semantics { contentDescription = "Weergave en sorteren" },
+            }.size(44.dp).background(p.vlak, CircleShape).semantics { contentDescription = "Weergave en sorteren" },
             contentAlignment = Alignment.Center,
-        ) { Icoon(Iconen.sort, 20.dp, p.tekst2, 2f) }
+        ) { Icoon(if (stand.kaarten) Iconen.grid else Iconen.rows, 20.dp, p.tekst, 2f) }
+        Box(Modifier.druk(schaal = .88f, label = "Archief, prullenbak en instellingen") { focus.clearFocus(); stand.blad = Blad.Menu }) { Naamrondje(stand.ik?.naam.orEmpty(), 44) }
+    }
+}
+
+@Composable
+fun Naamrondje(naam: String, maat: Int) {
+    val p = LocalPalet.current
+    Box(Modifier.size(maat.dp).background(vol(Duo(Color(0xFFE5383B), Color(0xFFFF8A3D)), p.donker), CircleShape), contentAlignment = Alignment.Center) {
+        Tekst(naam.trim().take(1).uppercase(), maat * 2 / 5, Color.White, FontWeight.Bold, letters = Letters.groot, vast = true)
     }
 }
 
@@ -271,12 +269,12 @@ private fun Zoekveld(stand: Notitiestand) {
         keyboardActions = KeyboardActions { focus.clearFocus() },
         decorationBox = { binnen ->
             Row(
-                Modifier.background(p.vlak, RoundedCornerShape(16.dp)).border(1.dp, p.lijn, RoundedCornerShape(16.dp)).heightIn(min = 48.dp).padding(start = 14.dp, end = 4.dp),
+                Modifier.background(p.vlak, CircleShape).heightIn(min = 48.dp).padding(start = 16.dp, end = 4.dp),
                 Arrangement.spacedBy(10.dp), Alignment.CenterVertically,
             ) {
                 Icoon(Iconen.search, 19.dp, p.stil, 2f)
                 Box(Modifier.weight(1f)) {
-                    if (tekst.text.isEmpty()) Tekst("Zoeken in je notities", 16, p.stil, regels = 1)
+                    if (tekst.text.isEmpty()) Tekst("Zoek in je notities", 16, p.stil, regels = 1)
                     binnen()
                 }
                 if (tekst.text.isNotEmpty()) Box(Modifier.druk(schaal = .9f) { tekst = TextFieldValue(""); gemeld = ""; stand.zoek = "" }.size(40.dp).semantics { contentDescription = "Zoeken wissen" }, contentAlignment = Alignment.Center) { Icoon(Iconen.close, 17.dp, p.stil, 2.2f) }
@@ -293,13 +291,12 @@ private fun Labelrij(stand: Notitiestand) {
     Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), Arrangement.spacedBy(6.dp)) {
         (listOf<String?>(null) + stand.labels).forEach { l ->
             val aan = stand.label == l
-            val vul by animateColorAsState(if (aan) p.tekst else p.chip, label = "chip")
+            val vul by animateColorAsState(if (aan) p.inkt else p.vlak, label = "chip")
             Row(
                 Modifier.druk(schaal = .95f) { stand.label = if (aan) null else l }.background(vul, CircleShape).heightIn(min = 36.dp).padding(horizontal = 14.dp),
                 Arrangement.spacedBy(6.dp), Alignment.CenterVertically,
             ) {
-                val kleur = if (aan) p.bg else p.tekst2
-                if (l != null) Icoon(Iconen.tag, 15.dp, kleur, 2f)
+                val kleur = if (aan) p.opInkt else p.tekst2
                 Tekst(l ?: "Alles", 14, kleur, FontWeight.SemiBold, regels = 1)
             }
         }
@@ -309,7 +306,7 @@ private fun Labelrij(stand: Notitiestand) {
 @Composable
 private fun Uitleg(stand: Notitiestand, gevuld: Boolean) {
     val p = LocalPalet.current
-    Column(Modifier.fillMaxWidth().background(p.chip, RoundedCornerShape(16.dp)).padding(14.dp), Arrangement.spacedBy(10.dp)) {
+    Column(Modifier.fillMaxWidth().background(p.vlak, RoundedCornerShape(20.dp)).padding(16.dp), Arrangement.spacedBy(10.dp)) {
         val prullenbak = stand.overzicht == Overzicht.Prullenbak
         Tekst(if (prullenbak) "Notities hier worden na $PRULLENBAK_DAGEN dagen definitief verwijderd." else "Gearchiveerde notities staan niet in je overzicht, maar je vindt ze wel met zoeken.", 14, p.tekst2)
         if (prullenbak && gevuld) ZekerKnop("Prullenbak legen", klein = true, vraag = "Zeker weten? Tik nog een keer") { stand.leegPrullenbak() }
@@ -354,10 +351,9 @@ private fun oplichten(tekst: String, zoek: String): AnnotatedString {
 @Composable
 private fun Modifier.notitieKnop(stand: Notitiestand, n: Notitie): Modifier {
     val menu = LocalMenu.current
-    val context = LocalContext.current
     val focus = LocalFocusManager.current
     var plek by remember { mutableStateOf(Rect.Zero) }
-    return onGloballyPositioned { plek = it.boundsInWindow() }.druk(schaal = .975f, lang = { focus.clearFocus(); val van = plek; menu.open(van) { notitiemenu(stand, n.id, context, menu, van) } }) {
+    return onGloballyPositioned { plek = it.boundsInWindow() }.druk(schaal = .975f, lang = { focus.clearFocus(); val van = plek; menu.open(van) { snelmenu(stand, n.id) } }) {
         focus.clearFocus()
         stand.openNotitie(n.id)
     }
@@ -365,17 +361,17 @@ private fun Modifier.notitieKnop(stand: Notitiestand, n: Notitie): Modifier {
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun Kaart(stand: Notitiestand, n: Notitie, zoek: String, breed: Boolean, modifier: Modifier) {
+private fun Notitiekaart(stand: Notitiestand, n: Notitie, zoek: String, breed: Boolean, modifier: Modifier) {
     val p = LocalPalet.current
     val aan = breed && n.id == stand.openId
-    val vul by animateColorAsState(p.papier(n.kleur), label = "papier")
-    val rand by animateColorAsState(if (aan) p.accent else p.lijn, label = "rand")
-    val vorm = RoundedCornerShape(20.dp)
+    val d = notitieduo(n.kleur)
+    val vorm = RoundedCornerShape(22.dp)
     Column(
-        modifier.fillMaxWidth().notitieKnop(stand, n).background(vul, vorm).border(if (aan) 2.dp else 1.dp, rand, vorm).padding(14.dp, 12.dp, 14.dp, 13.dp),
+        modifier.fillMaxWidth().notitieKnop(stand, n).clip(vorm).background(p.vlak).then(if (d != null) Modifier.gloed(d, p.donker) else Modifier)
+            .then(if (aan) Modifier.border(2.dp, p.accent, vorm) else Modifier).padding(16.dp, 14.dp, 16.dp, 15.dp),
         Arrangement.spacedBy(5.dp),
     ) {
-        val regels = remember(n.tekst, n.lijst) { if (n.lijst) items(n.tekst).filter { it.tekst.isNotBlank() } else emptyList() }
+        val regels = remember(n.tekst, n.lijst) { if (n.lijst) items(n.tekst).withIndex().filter { it.value.tekst.isNotBlank() } else emptyList() }
         val tekst = remember(n.tekst, n.lijst, zoek) {
             val q = plat(zoek)
             // Zoeken in de tekst zonder opmaaktekens, zodat je die ook niet in het fragment ziet.
@@ -388,23 +384,26 @@ private fun Kaart(stand: Notitiestand, n: Notitie, zoek: String, breed: Boolean,
         val pin = n.vast && stand.overzicht != Overzicht.Archief
         val metTitel = n.titel.isNotBlank() || n.lijst || leeg
         Row {
-            if (metTitel) BasicText(oplichten(n.naam, zoek), Modifier.weight(1f), stijl(19, if (n.titel.isBlank()) p.stil else p.tekst, letters = Letters.groot, regel = 1.25f), maxLines = 4, overflow = TextOverflow.Ellipsis)
+            if (metTitel) BasicText(oplichten(n.naam, zoek), Modifier.weight(1f), stijl(18, if (n.titel.isBlank()) p.stil else p.tekst, FontWeight.Bold, Letters.groot, regel = 1.25f), maxLines = 4, overflow = TextOverflow.Ellipsis)
             else BasicText(oplichten(tekst.orEmpty(), zoek), Modifier.weight(1f), stijl(15, p.tekst2, regel = 1.42f), maxLines = 9, overflow = TextOverflow.Ellipsis)
             if (pin) Icoon(Iconen.pin, 16.dp, p.accent, 2f, Modifier.padding(start = 6.dp, top = 3.dp))
         }
         if (metTitel && !tekst.isNullOrEmpty()) BasicText(oplichten(tekst, zoek), Modifier, stijl(15, p.tekst2, regel = 1.42f), maxLines = 8, overflow = TextOverflow.Ellipsis)
         else if (n.lijst && tekst == null) {
-            val toon = (regels.filter { !it.klaar } + regels.filter { it.klaar }).take(7)
-            toon.forEach { r ->
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    val k = if (r.klaar) p.stil.copy(alpha = .7f) else p.tekst2
-                    Box(Modifier.padding(top = 5.dp).size(11.dp).border(1.5.dp, k, RoundedCornerShape(3.5.dp)).background(if (r.klaar) k else Color.Transparent, RoundedCornerShape(3.5.dp)))
-                    Tekst(r.tekst, 15, k, regels = 2, streep = if (r.klaar) TextDecoration.LineThrough else null)
+            val toon = (regels.filter { !it.value.klaar } + regels.filter { it.value.klaar }).take(7)
+            toon.forEach { (nr, r) ->
+                // Afvinken kan hier al, zonder de lijst te openen.
+                Row(
+                    Modifier.fillMaxWidth().then(if (n.alleenLezen) Modifier else Modifier.druk(schaal = .97f, label = if (r.klaar) "Weer openzetten" else "Afvinken") { stand.vink(n.id, nr) }).heightIn(min = 32.dp).padding(vertical = 4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(9.dp),
+                ) {
+                    Vinkvak(r.klaar, Modifier.padding(top = 1.dp), 19.dp)
+                    Tekst(r.tekst, 15, if (r.klaar) p.stil else p.tekst2, regels = 2, streep = if (r.klaar) TextDecoration.LineThrough else null)
                 }
             }
             if (regels.size > toon.size) Tekst("+ ${regels.size - toon.size} meer", 13, p.stil)
             if (regels.isEmpty()) Tekst("Lege lijst", 13, p.stil)
-            else if (regels.any { it.klaar }) Voortgang(regels.count { it.klaar } / regels.size.toFloat(), Modifier.padding(top = 4.dp))
+            else if (regels.any { it.value.klaar }) Voortgang(regels.count { it.value.klaar } / regels.size.toFloat(), Modifier.padding(top = 4.dp))
         }
         val archief = n.archief != null && stand.overzicht != Overzicht.Archief
         if (n.herinner != null || n.vanAnder || n.gedeeld > 0 || n.labels.isNotEmpty() || archief) FlowRow(
@@ -424,7 +423,7 @@ private fun Herinnerlabel(stand: Notitiestand, n: Notitie) {
     val p = LocalPalet.current
     val om = n.herinner ?: return
     val laat = om < stand.nu
-    Labeltje(straks(om), Iconen.bell, if (laat) p.accent else p.accentZacht, if (laat) p.opInkt else p.accentInkt)
+    Labeltje(straks(om), Iconen.bell, if (laat) p.accent else p.accentZacht, if (laat) Color.White else p.accentInkt)
 }
 
 @Composable
@@ -444,16 +443,18 @@ fun Voortgang(deel: Float, modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun Regel(stand: Notitiestand, n: Notitie, zoek: String, breed: Boolean, modifier: Modifier) {
+private fun Notitieregel(stand: Notitiestand, n: Notitie, zoek: String, breed: Boolean, modifier: Modifier) {
     val p = LocalPalet.current
-    val vorm = RoundedCornerShape(16.dp)
+    val vorm = RoundedCornerShape(18.dp)
     val aan = breed && n.id == stand.openId
+    val d = notitieduo(n.kleur)
     Row(
-        modifier.fillMaxWidth().notitieKnop(stand, n).background(if (n.kleur.isEmpty()) p.vlak else p.papier(n.kleur), vorm).border(if (aan) 2.dp else 1.dp, if (aan) p.accent else p.lijn, vorm).padding(14.dp, 10.dp),
+        modifier.fillMaxWidth().notitieKnop(stand, n).clip(vorm).background(p.vlak).then(if (d != null) Modifier.randkleur(d, p.donker) else Modifier)
+            .then(if (aan) Modifier.border(2.dp, p.accent, vorm) else Modifier).padding(16.dp, 11.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         Column(Modifier.weight(1f), Arrangement.spacedBy(1.dp)) {
-            BasicText(oplichten(n.naam, zoek), Modifier, stijl(16, dikte = FontWeight.SemiBold), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            BasicText(oplichten(n.naam, zoek), Modifier, stijl(17, dikte = FontWeight.SemiBold), maxLines = 1, overflow = TextOverflow.Ellipsis)
             val voor = remember(n.tekst, n.lijst) { n.voorproef() }
             BasicText(oplichten(voor, zoek), Modifier, stijl(14, p.stil), maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
@@ -465,7 +466,22 @@ private fun Regel(stand: Notitiestand, n: Notitie, zoek: String, breed: Boolean,
 
 // ---------- Menu van een notitie ----------
 
-fun notitiemenu(stand: Notitiestand, id: String, context: Context, menu: Menu, plek: Rect): List<Rij> {
+/** Lang indrukken op een kaart: alleen wat je vaak nodig hebt. De rest staat in het optiesblad. */
+private fun snelmenu(stand: Notitiestand, id: String): List<Rij> {
+    val n = stand.notities[id] ?: return emptyList()
+    if (n.weg != null) return notitieopties(stand, id, null)
+    return listOf(
+        Rij("vast", if (n.vast) "Losmaken" else "Vastpinnen", icoon = Iconen.pin) { stand.vast(n) },
+        Rij("bel", "Herinnering", n.herinner?.let { straks(it) }, Iconen.bell) { stand.blad = Blad.Herinnering(id) },
+        Rij("meer", "Kleur en meer", icoon = Iconen.palette) { stand.blad = Blad.Opties(id) },
+        streepRij(),
+        Rij("archief", if (n.archief != null) "Terug naar notities" else "Archiveren", icoon = Iconen.archive) { stand.archiveer(n, n.archief == null) },
+        Rij("weg", if (n.vanAnder) "Weghalen" else "Verwijderen", icoon = Iconen.trash, gevaar = true) { stand.naarPrullenbak(stand.notities[id] ?: n) },
+    )
+}
+
+/** Alles wat kan met een notitie, in groepjes met een [streepRij] ertussen. */
+fun notitieopties(stand: Notitiestand, id: String, context: Context?): List<Rij> {
     val n = stand.notities[id] ?: return emptyList()
     val open = stand.openId == id
     if (n.weg != null) return listOf(
@@ -476,14 +492,11 @@ fun notitiemenu(stand: Notitiestand, id: String, context: Context, menu: Menu, p
     )
     val klaar = open && n.lijst && !n.alleenLezen && items(n.tekst).any { it.klaar }
     return listOfNotNull(
-        if (open) null else Rij("vast", if (n.vast) "Losmaken" else "Vastpinnen", icoon = Iconen.pin) { stand.vast(n) },
-        Rij("kleur", "Kleur", notitiekleur(n.kleur).naam, Iconen.palette) {
-            menu.open(plek) { Notitiekleuren.map { k -> Rij("k-${k.id}", k.naam, kleur = k.vol, vink = stand.notities[id]?.kleur == k.id) { stand.wijzig(id) { it.copy(kleur = k.id) } } } }
-        },
-        Rij("labels", "Labels", n.labels.joinToString(", ").ifEmpty { "Geen" }, Iconen.tag) { stand.blad = Blad.Labels(id) },
+        Rij("vast", if (n.vast) "Losmaken" else "Vastpinnen", icoon = Iconen.pin) { stand.vast(n) },
+        Rij("labels", "Labels", n.labels.joinToString(", ").ifEmpty { null }, Iconen.tag) { stand.blad = Blad.Labels(id) },
         Rij("bel", if (n.herinner != null) "Herinnering wijzigen" else "Herinnering", n.herinner?.let { straks(it) }, Iconen.bell) { stand.blad = Blad.Herinnering(id) },
-        if (n.vanAnder) Rij("van", "Gedeeld door ${n.eigenaar}", if (n.magSchrijven) "Jullie kunnen allebei bewerken" else "Alleen lezen", Iconen.person, uit = true)
-        else Rij("met", "Delen met…", if (n.gedeeld > 0) "Gedeeld met ${n.gedeeld}" else null, Iconen.person) { stand.blad = Blad.Delen(id) },
+        if (n.vanAnder) Rij("van", "Gedeeld door ${n.eigenaar}", if (n.magSchrijven) "Samen bewerken" else "Alleen lezen", Iconen.person, uit = true)
+        else Rij("met", "Delen met…", if (n.gedeeld > 0) "${n.gedeeld} ${if (n.gedeeld == 1) "persoon" else "personen"}" else null, Iconen.person) { stand.blad = Blad.Delen(id) },
         streepRij(),
         if (open && !n.alleenLezen) Rij("om", if (n.lijst) "Omzetten naar tekst" else "Omzetten naar lijst", icoon = if (n.lijst) Iconen.pencil else Iconen.list) { stand.omzetten(stand.notities[id] ?: n) } else null,
         if (klaar) Rij("open", "Alles weer openzetten", icoon = Iconen.check) { stand.wijzig(id, true) { it.copy(tekst = items(it.tekst).map { i -> i.copy(klaar = false) }.alsTekst()) } } else null,
@@ -493,7 +506,7 @@ fun notitiemenu(stand: Notitiestand, id: String, context: Context, menu: Menu, p
             stand.meldingen.toon("Afgevinkte items gewist", "Ongedaan maken") { stand.wijzig(id, true) { it.copy(tekst = voor) } }
         } else null,
         Rij("kopie", "Kopie maken", icoon = Iconen.copy) { stand.kopie(stand.notities[id] ?: n) },
-        Rij("deel", "Delen", icoon = Iconen.share) { deel(context, n.naam, (stand.notities[id] ?: n).deeltekst()) },
+        Rij("deel", "Versturen als tekst", icoon = Iconen.share) { if (context != null) deel(context, n.naam, (stand.notities[id] ?: n).deeltekst()) },
         Rij("versies", "Eerdere versies", icoon = Iconen.history) { stand.blad = Blad.Versies(id) },
         streepRij(),
         Rij("archief", if (n.archief != null) "Terug naar notities" else "Archiveren", icoon = Iconen.archive) { stand.archiveer(n, n.archief == null) },

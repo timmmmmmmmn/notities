@@ -63,12 +63,14 @@ fun Editor(stand: Notitiestand, id: String, smal: Boolean) {
     val n = stand.notities[id]?.takeIf { !it.gewist } ?: vorige ?: return
     SideEffect { vorige = n }
     val p = LocalPalet.current
-    val papier by animateColorAsState(p.papier(n.kleur), label = "papier")
+    val d = notitieduo(n.kleur) ?: Duo(p.bg, p.bg)
+    val ka by animateColorAsState(d.a, label = "kleur a")
+    val kb by animateColorAsState(d.b, label = "kleur b")
     val leest = !n.lijst && (id in stand.lezen || n.alleenLezen)
     val sys = WindowInsets.systemBars.union(WindowInsets.displayCutout)
     val veld = remember { Tekstveld() }
     Column(
-        Modifier.fillMaxSize().background(papier).clickable(remember { MutableInteractionSource() }, null) {}
+        Modifier.fillMaxSize().background(p.bg).hemel(ka, kb, 420.dp, p.donker).clickable(remember { MutableInteractionSource() }, null) {}
             .windowInsetsPadding(sys.only((if (smal) WindowInsetsSides.Horizontal else WindowInsetsSides.End) + WindowInsetsSides.Top)).imePadding(),
     ) {
         Bovenbalk(stand, n, smal)
@@ -83,40 +85,34 @@ fun Editor(stand: Notitiestand, id: String, smal: Boolean) {
 @Composable
 private fun Bovenbalk(stand: Notitiestand, n: Notitie, smal: Boolean) {
     val p = LocalPalet.current
-    val menu = LocalMenu.current
-    val context = LocalContext.current
     val focus = LocalFocusManager.current
-    Row(Modifier.fillMaxWidth().padding(start = if (smal) 12.dp else 28.dp, end = 12.dp, top = 8.dp, bottom = 6.dp), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
-        if (smal) RondeKnop(Iconen.back, "Terug", maat = 42.dp) { focus.clearFocus(); stand.sluitNotitie() }
-        val over = remember(n.tekst, n.lijst) {
-            if (n.lijst) items(n.tekst).filter { it.tekst.isNotBlank() }.let { i -> "${i.count { it.klaar }} van ${i.size} klaar" }
-            else woorden(n.tekst).let { w -> "$w ${if (w == 1) "woord" else "woorden"}" + if (w > 200) " · ${(w + 219) / 220} min lezen" else "" }
-        }
-        Column(Modifier.weight(1f).padding(start = if (smal) 6.dp else 0.dp)) {
-            Tekst((if (smal && n.herinner != null) "" else if (n.bewerkt == n.gemaakt) "Gemaakt " else "Bewerkt ") + remember(n.bewerkt, stand.nu) { wanneer(n.bewerkt, true) }, 13, p.stil, FontWeight.SemiBold, regels = 1)
-            Tekst(over, 13, p.stil, regels = 1)
-        }
+    Row(Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 6.dp, bottom = 6.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+        if (smal) RondeKnop(Iconen.back, "Terug", maat = 44.dp) { focus.clearFocus(); stand.sluitNotitie() }
+        Spacer(Modifier.weight(1f))
         if (n.weg == null) {
             val om = n.herinner
             val laat = om != null && om < stand.nu
             val vul = if (om == null) p.chip else if (laat) p.accent else p.accentZacht
-            val kleur = if (om == null) p.tekst else if (laat) p.opInkt else p.accentInkt
+            val kleur = if (om == null) p.tekst else if (laat) Color.White else p.accentInkt
             Row(
-                Modifier.druk(schaal = .94f) { focus.clearFocus(); stand.blad = Blad.Herinnering(n.id) }.background(vul, CircleShape).height(42.dp).padding(horizontal = 11.dp)
+                Modifier.druk(schaal = .94f) { focus.clearFocus(); stand.blad = Blad.Herinnering(n.id) }.background(vul, CircleShape).height(44.dp).padding(horizontal = 12.dp)
                     .semantics { contentDescription = if (om == null) "Herinnering zetten" else "Herinnering ${straks(om)}" },
                 Arrangement.spacedBy(6.dp), Alignment.CenterVertically,
             ) {
                 Icoon(Iconen.bell, 20.dp, kleur, 2f)
-                if (om != null) Tekst(straks(om), 13, kleur, FontWeight.SemiBold, regels = 1, modifier = Modifier.widthIn(max = 110.dp))
+                if (om != null) Tekst(straks(om), 13, kleur, FontWeight.SemiBold, regels = 1, modifier = Modifier.widthIn(max = 150.dp))
             }
-            RondeKnop(Iconen.pin, if (n.vast) "Losmaken" else "Vastpinnen", maat = 42.dp, vul = if (n.vast) p.accentZacht else p.chip, kleur = if (n.vast) p.accentInkt else p.tekst) { stand.vast(n) }
+            RondeKnop(Iconen.pin, if (n.vast) "Losmaken" else "Vastpinnen", maat = 44.dp, vul = if (n.vast) p.accentZacht else p.chip, kleur = if (n.vast) p.accentInkt else p.tekst) { stand.vast(n) }
         }
-        Box(
-            Modifier.menuKnop(label = "Opties") { plek -> focus.clearFocus(); menu.open(plek) { notitiemenu(stand, n.id, context, menu, plek) } }
-                .size(42.dp).background(p.chip, CircleShape).semantics { contentDescription = "Opties" },
-            contentAlignment = Alignment.Center,
-        ) { Icoon(Iconen.more, 21.dp, p.tekst, 2f) }
+        RondeKnop(Iconen.more, "Opties", maat = 44.dp) { focus.clearFocus(); stand.blad = Blad.Opties(n.id) }
     }
+}
+
+/** Wanneer hij is bewerkt en hoe lang hij is. */
+fun overNotitie(n: Notitie): String {
+    val over = if (n.lijst) items(n.tekst).filter { it.tekst.isNotBlank() }.let { i -> "${i.count { it.klaar }} van ${i.size} klaar" }
+    else woorden(n.tekst).let { w -> "$w ${if (w == 1) "woord" else "woorden"}" + if (w > 200) " · ${(w + 219) / 220} min lezen" else "" }
+    return (if (n.bewerkt == n.gemaakt) "Gemaakt " else "Bewerkt ") + wanneer(n.bewerkt, true) + " · " + over
 }
 
 /** Waarom deze notitie anders is: prullenbak, archief of alleen meelezen. */
@@ -124,7 +120,7 @@ private fun Bovenbalk(stand: Notitiestand, n: Notitie, smal: Boolean) {
 private fun Strook(stand: Notitiestand, n: Notitie) {
     val p = LocalPalet.current
     if (n.weg == null && n.archief == null && !n.alleenLezen) return
-    Column(Modifier.padding(horizontal = 16.dp, vertical = 4.dp).fillMaxWidth().background(p.chip, RoundedCornerShape(16.dp)).padding(14.dp), Arrangement.spacedBy(10.dp)) {
+    Column(Modifier.padding(horizontal = 16.dp, vertical = 4.dp).fillMaxWidth().background(p.vlak, RoundedCornerShape(20.dp)).padding(16.dp), Arrangement.spacedBy(10.dp)) {
         when {
             n.weg != null -> {
                 Tekst("Deze notitie staat in de prullenbak.", 15)
@@ -182,18 +178,21 @@ private fun Hoofd(stand: Notitiestand, n: Notitie, verder: () -> Unit) {
         },
         Modifier.fillMaxWidth().focusRequester(scherp).semantics { contentDescription = "Titel" },
         readOnly = n.alleenLezen,
-        textStyle = stijl(33, letters = Letters.groot, regel = 1.2f),
+        textStyle = stijl(32, dikte = FontWeight.Bold, letters = Letters.groot, regel = 1.18f),
         cursorBrush = SolidColor(p.accent),
         keyboardOptions = KeyboardOptions(KeyboardCapitalization.Sentences, imeAction = ImeAction.Next),
         keyboardActions = KeyboardActions { verder() },
-        decorationBox = { binnen -> Box { if (n.titel.isEmpty()) Tekst("Titel", 33, p.stil.copy(alpha = .7f), letters = Letters.groot, regel = 1.2f); binnen() } },
+        decorationBox = { binnen -> Box { if (n.titel.isEmpty()) Tekst("Titel", 32, p.stil.copy(alpha = .7f), FontWeight.Bold, letters = Letters.groot, regel = 1.18f); binnen() } },
     )
     if (n.weg == null) FlowRow(Modifier.padding(top = 10.dp, bottom = 16.dp), Arrangement.spacedBy(6.dp), Arrangement.spacedBy(6.dp)) {
         fun labels() { focus.clearFocus(); stand.blad = Blad.Labels(n.id) }
         if (n.vanAnder) Labeltje("Van ${n.eigenaar}", Iconen.person, p.accentZacht, p.accentInkt, true)
         else if (n.gedeeld > 0) Labeltje("Gedeeld met ${n.gedeeld}", Iconen.person, p.accentZacht, p.accentInkt, true, Modifier.druk { focus.clearFocus(); stand.blad = Blad.Delen(n.id) })
         n.labels.forEach { Labeltje(it, Iconen.tag, groot = true, modifier = Modifier.druk { labels() }) }
-        Labeltje("Label", Iconen.plus, Color.Transparent, p.stil, true, Modifier.druk { labels() }.border(1.dp, p.stil.copy(alpha = .35f), CircleShape))
+        Labeltje("Label", Iconen.plus, p.chip, p.stil, true, Modifier.druk { labels() })
+        // Nog leeg: dan kun je er hier een lijst van maken, of weer gewone tekst.
+        if (!n.alleenLezen && items(n.tekst).all { it.tekst.isBlank() })
+            Labeltje(if (n.lijst) "Maak er tekst van" else "Maak er een lijst van", if (n.lijst) Iconen.pencil else Iconen.checkbox, p.chip, p.stil, true, Modifier.druk { stand.omzetten(n) })
     } else Spacer(Modifier.height(14.dp))
 }
 
@@ -258,7 +257,7 @@ private fun Tekstinhoud(stand: Notitiestand, n: Notitie, leest: Boolean, veld: T
 private fun Opmaakbalk(leest: Boolean, modifier: Modifier, wissel: () -> Unit, maakOp: (Opmaak) -> Unit) {
     val p = LocalPalet.current
     val onder = (WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() - WindowInsets.ime.asPaddingValues().calculateBottomPadding()).coerceAtLeast(0.dp)
-    Row(modifier.padding(start = 12.dp, end = 12.dp, bottom = onder + 10.dp).widthIn(max = 460.dp).height(50.dp).glasplaat(p.donker).padding(4.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(modifier.padding(start = 12.dp, end = 12.dp, bottom = onder + 10.dp).widthIn(max = 460.dp).height(54.dp).glasplaat(p.donker).padding(4.dp), verticalAlignment = Alignment.CenterVertically) {
         AnimatedVisibility(!leest, Modifier.weight(1f, false)) {
             Row(Modifier.horizontalScroll(rememberScrollState())) {
                 listOf(Opmaak.Vet to Iconen.bold, Opmaak.Schuin to Iconen.italic, Opmaak.Kop to Iconen.heading, Opmaak.Punt to Iconen.bullet, Opmaak.Vakje to Iconen.checkbox, Opmaak.Citaat to Iconen.quote, Opmaak.Link to Iconen.link).forEach { (o, icoon) ->
@@ -271,7 +270,7 @@ private fun Opmaakbalk(leest: Boolean, modifier: Modifier, wissel: () -> Unit, m
             Modifier.druk(schaal = .95f, klik = wissel).background(if (leest) p.accent else p.chip, CircleShape).fillMaxHeight().padding(horizontal = 14.dp),
             Arrangement.spacedBy(6.dp), Alignment.CenterVertically,
         ) {
-            val k = if (leest) p.opInkt else p.tekst2
+            val k = if (leest) Color.White else p.tekst2
             Icoon(if (leest) Iconen.pencil else Iconen.eye, 18.dp, k, 2f)
             Tekst(if (leest) "Bewerken" else "Lezen", 14, k, FontWeight.SemiBold, regels = 1)
         }
@@ -281,12 +280,12 @@ private fun Opmaakbalk(leest: Boolean, modifier: Modifier, wissel: () -> Unit, m
 // ---------- Lijst ----------
 
 @Composable
-fun Vinkvak(aan: Boolean, modifier: Modifier = Modifier) {
+fun Vinkvak(aan: Boolean, modifier: Modifier = Modifier, maat: androidx.compose.ui.unit.Dp = 23.dp) {
     val p = LocalPalet.current
     val vul by animateColorAsState(if (aan) p.accent else Color.Transparent, label = "vak")
     val s by animateFloatAsState(if (aan) 1f else 0f, spring(.55f, 700f), label = "vink")
-    Box(modifier.size(23.dp).background(vul, RoundedCornerShape(7.dp)).border(2.dp, if (aan) p.accent else p.stil.copy(alpha = .6f), RoundedCornerShape(7.dp)), contentAlignment = Alignment.Center) {
-        if (s > .01f) Icoon(Iconen.check, 15.dp, p.opInkt, 3.4f, Modifier.graphicsLayer { scaleX = s; scaleY = s })
+    Box(modifier.size(maat).background(vul, CircleShape).border(2.dp, if (aan) p.accent else p.stil.copy(alpha = .6f), CircleShape), contentAlignment = Alignment.Center) {
+        if (s > .01f) Icoon(Iconen.check, maat * .62f, Color.White, 3.4f, Modifier.graphicsLayer { scaleX = s; scaleY = s })
     }
 }
 

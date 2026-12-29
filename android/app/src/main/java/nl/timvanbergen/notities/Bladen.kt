@@ -1,6 +1,10 @@
 package nl.timvanbergen.notities
 
+import android.content.Intent
+import android.net.Uri
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -8,7 +12,11 @@ import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -32,29 +40,127 @@ fun Bladen(stand: Notitiestand, bijwerken: () -> Unit) {
     val nu = stand.blad
     LaunchedEffect(nu) { if (nu != null) laatste = nu }
     val sluit = { stand.blad = null }
-    Paneel(nu != null, sluit) {
-        val b = nu ?: laatste ?: return@Paneel
+    val b = nu ?: laatste
+    val id = when (b) { is Blad.Herinnering -> b.id; is Blad.Labels -> b.id; is Blad.Versies -> b.id; is Blad.Delen -> b.id; is Blad.Opties -> b.id; else -> null }
+    val gloed = stand.notities[id]?.let { notitieduo(it.kleur) } ?: Duo(Color(0xFFE5383B), Color(0xFFFF8A3D))
+    Paneel(nu != null, sluit, gloed = gloed) {
+        if (b == null) return@Paneel
         key(b) {
             when (b) {
                 is Blad.Herinnering -> stand.notities[b.id]?.let { Herinnerblad(stand, it, sluit) }
                 is Blad.Labels -> stand.notities[b.id]?.let { Labelblad(stand, it, sluit) }
                 is Blad.Versies -> stand.notities[b.id]?.let { Versieblad(stand, it, sluit) }
                 is Blad.Delen -> Deelblad(stand, b.id, sluit)
+                is Blad.Opties -> stand.notities[b.id]?.let { Optieblad(stand, it, sluit) }
+                Blad.Menu -> Menublad(stand, bijwerken, sluit)
                 Blad.LabelsBeheren -> Labelbeheer(stand, sluit)
-                Blad.Instellingen -> Instellingen(stand, bijwerken, sluit)
+                Blad.Instellingen -> Instellingen(stand, sluit)
             }
         }
     }
 }
 
 @Composable
-private fun Bladkop(titel: String, sluit: () -> Unit) = Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-    Tekst(titel, 28, letters = Letters.groot, modifier = Modifier.weight(1f), regels = 1)
+private fun Bladkop(titel: String, sluit: () -> Unit) = Row(Modifier.fillMaxWidth().padding(start = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+    Tekst(titel, 26, dikte = FontWeight.Bold, letters = Letters.groot, modifier = Modifier.weight(1f), regels = 1)
     RondeKnop(Iconen.close, "Sluiten", klik = sluit)
 }
 
 @Composable
-private fun Uitleg(tekst: String) = Tekst(tekst, 15, LocalPalet.current.stil)
+private fun Uitleg(tekst: String) = Tekst(tekst, 15, LocalPalet.current.stil, modifier = Modifier.padding(horizontal = 6.dp))
+
+// ---------- Archief, prullenbak, thema en account ----------
+
+@Composable
+private fun Menublad(stand: Notitiestand, bijwerken: () -> Unit, sluit: () -> Unit) {
+    val p = LocalPalet.current
+    val context = LocalContext.current
+    val ik = stand.ik ?: return
+    val alle = stand.notities.values
+    Row(Modifier.padding(start = 4.dp, bottom = 4.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
+        Naamrondje(ik.naam, 52)
+        Column(Modifier.weight(1f)) {
+            Tekst(ik.naam, 22, dikte = FontWeight.Bold, letters = Letters.groot, regels = 1, regel = 1.2f)
+            Tekst(stand.staat(), 14, p.stil, regels = 1)
+        }
+        RondeKnop(Iconen.sync, "Nu synchroniseren", maat = 44.dp) { stand.stuur() }
+    }
+    fun ga(o: Overzicht) { sluit(); stand.kies(o) }
+    fun over(o: Overzicht, icoon: String, n: Int) = Rij(o.name, o.titel, if (n == 0) null else "$n", icoon) { ga(o) }
+    Rijen(listOf(
+        Rij("dag", "Dagnotitie van vandaag", icoon = Iconen.calendar) { sluit(); stand.dagnotitie() },
+        streepRij(),
+        over(Overzicht.Gedeeld, Iconen.person, alle.count { it.leeft && (it.vanAnder || it.gedeeld > 0) }),
+        over(Overzicht.Archief, Iconen.archive, alle.count { it.leeft && it.archief != null }),
+        over(Overzicht.Prullenbak, Iconen.trash, alle.count { !it.gewist && it.weg != null }),
+        Rij("labels", "Labels", if (stand.labels.isEmpty()) null else "${stand.labels.size}", Iconen.tag) { stand.blad = Blad.LabelsBeheren },
+    ))
+    Segmenten(listOf(Optie("systeem", "Systeem"), Optie("licht", "Licht"), Optie("donker", "Donker")), stand.thema) { stand.zetThema(it) }
+    Rijen(listOf(
+        Rij("instellingen", if (ik.beheerder) "Account en gebruikers" else "Account", icoon = Iconen.gear) { stand.blad = Blad.Instellingen },
+        Rij("alles", "Alles versturen als tekst", icoon = Iconen.share) { sluit(); deelAlles(context, stand) },
+        Rij("update", "App bijwerken", BuildConfig.VERSION_NAME, Iconen.download) { sluit(); bijwerken() },
+        Rij("code", "Broncode", "GitHub", Iconen.code) { runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(BRONCODE))) } },
+    ))
+}
+
+/** Regels bij elkaar in vlakken; een [streepRij] begint een nieuw vlak. */
+@Composable
+private fun Rijen(rijen: List<Rij>) {
+    val p = LocalPalet.current
+    val groepen = rijen.fold(mutableListOf(mutableListOf<Rij>())) { g, r -> if (r.streep) g.add(mutableListOf()) else g.last().add(r); g }.filter { it.isNotEmpty() }
+    groepen.forEach { g ->
+        Kaart(Modifier.fillMaxWidth()) {
+            Column {
+                g.forEachIndexed { i, r ->
+                    if (i > 0) Box(Modifier.padding(start = 54.dp).fillMaxWidth().height(1.dp).background(p.lijn))
+                    val kleur = if (r.gevaar) p.gevaar else p.tekst
+                    Row(
+                        Modifier.fillMaxWidth().druk(!r.uit, .985f) { r.doe() }.heightIn(min = 52.dp).padding(16.dp, 10.dp),
+                        Arrangement.spacedBy(16.dp), Alignment.CenterVertically,
+                    ) {
+                        Icoon(r.icoon ?: Iconen.note, 22.dp, if (r.gevaar) p.gevaar else p.stil, 2f)
+                        Tekst(r.titel, 17, kleur, modifier = Modifier.weight(1f))
+                        r.sub?.let { Tekst(it, 15, p.stil, regels = 1, modifier = Modifier.widthIn(max = 150.dp)) }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** Alles voor één notitie: eerst de kleuren, dan wat je ermee kunt doen. */
+@Composable
+private fun Optieblad(stand: Notitiestand, n: Notitie, sluit: () -> Unit) {
+    val p = LocalPalet.current
+    val context = LocalContext.current
+    Column(Modifier.padding(start = 6.dp, end = 6.dp)) {
+        Tekst(n.naam, 24, dikte = FontWeight.Bold, letters = Letters.groot, regels = 2, regel = 1.2f)
+        Tekst(overNotitie(n), 14, p.stil)
+    }
+    if (n.weg == null) Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), Arrangement.SpaceBetween) {
+        Notitiekleuren.forEach { k ->
+            val aan = k.id == n.kleur
+            val vul = notitieduo(k.id)?.let { vol(it, false) } ?: SolidColor(p.vlak)
+            Box(
+                Modifier.druk(schaal = .85f) { stand.wijzig(n.id) { it.copy(kleur = k.id) } }.size(38.dp)
+                    .then(if (aan) Modifier.border(2.5.dp, p.tekst, CircleShape).padding(5.dp) else Modifier).background(vul, CircleShape)
+                    .semantics { contentDescription = k.naam; selected = aan },
+                contentAlignment = Alignment.Center,
+            ) { if (k.id.isEmpty()) Icoon(Iconen.close, 15.dp, p.stil, 2.2f) }
+        }
+    }
+    // Wat een ander blad opent vervangt dit blad; de rest sluit het.
+    Rijen(notitieopties(stand, n.id, context).map { r -> if (r.streep) r else Rij(r.id, r.titel, r.sub, r.icoon, gevaar = r.gevaar, uit = r.uit) { val voor = stand.blad; r.doe(); if (stand.blad === voor) sluit() } })
+}
+
+@Composable
+private fun Pil(tekst: String, aan: Boolean, klik: () -> Unit) {
+    val p = LocalPalet.current
+    Box(Modifier.druk(schaal = .94f, klik = klik).height(36.dp).background(if (aan) p.accentZacht else p.chip, RoundedCornerShape(10.dp)).padding(horizontal = 11.dp), contentAlignment = Alignment.Center) {
+        Tekst(tekst, 16, if (aan) p.accentInkt else p.tekst, if (aan) FontWeight.SemiBold else FontWeight.Medium, regels = 1, tabel = true)
+    }
+}
 
 // ---------- Herinnering ----------
 
@@ -80,7 +186,7 @@ private fun Herinnerblad(stand: Notitiestand, n: Notitie, sluit: () -> Unit) {
             keuzes.chunked(kolommen).forEach { rij ->
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     rij.forEach { (titel, sub, om) ->
-                        Column(Modifier.weight(1f).druk { zet(om) }.background(p.chip, RoundedCornerShape(16.dp)).padding(14.dp, 11.dp)) {
+                        Column(Modifier.weight(1f).druk { zet(om) }.background(p.vlak, RoundedCornerShape(18.dp)).padding(16.dp, 12.dp)) {
                             Tekst(titel, 16, dikte = FontWeight.SemiBold, regels = 1)
                             Tekst(sub, 14, p.stil, regels = 1)
                         }
@@ -92,13 +198,19 @@ private fun Herinnerblad(stand: Notitiestand, n: Notitie, sluit: () -> Unit) {
     }
     var dag by remember { mutableStateOf(n.herinner?.let { moment(it).toLocalDate() } ?: LocalDate.now().plusDays(1)) }
     var tijd by remember { mutableStateOf(n.herinner?.let { moment(it).toLocalTime().withSecond(0).withNano(0) } ?: LocalTime.of(9, 0)) }
-    MetKop("Of kies zelf") {
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            DatumKnop(dag, Modifier.weight(1.5f)) { dag = it }
-            TijdKnop(tijd, Modifier.weight(1f)) { tijd = it }
+    var prik by remember { mutableIntStateOf(0) }
+    Kaart(Modifier.fillMaxWidth()) {
+        Column {
+            Row(Modifier.fillMaxWidth().heightIn(min = 54.dp).padding(start = 16.dp, end = 10.dp), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
+                Tekst("Zelf kiezen", 17, modifier = Modifier.weight(1f))
+                Pil(dagkort(dag), prik == 1) { prik = if (prik == 1) 0 else 1 }
+                Pil(tijd.uur(), prik == 2) { prik = if (prik == 2) 0 else 2 }
+            }
+            AnimatedVisibility(prik == 1) { Maandkiezer(dag, vandaag, Modifier.padding(horizontal = 8.dp).padding(bottom = 6.dp), kopregel = true) { dag = it; prik = 0 } }
+            AnimatedVisibility(prik == 2) { Tijdkiezer(tijd, Modifier.padding(bottom = 10.dp)) { tijd = it } }
         }
     }
-    Knop("Herinnering zetten", Soort.Vol, Modifier.fillMaxWidth(), icoon = Iconen.bell) { zet(dag.atTime(tijd)) }
+    Knop("Zet op ${dagkort(dag).replaceFirstChar { it.lowercase() }}, ${tijd.uur()}", Soort.Vol, Modifier.fillMaxWidth(), icoon = Iconen.bell) { zet(dag.atTime(tijd)) }
     if (n.herinner != null) Knop("Herinnering weghalen", Soort.Gevaar, Modifier.fillMaxWidth()) { zet(null) }
 }
 
@@ -182,9 +294,9 @@ private fun Versieblad(stand: Notitiestand, n: Notitie, sluit: () -> Unit) {
         versies == null -> Draaier()
         v != null -> {
             Uitleg("Versie van ${wanneer(v.om, true)}")
-            SelectionContainer(Modifier.fillMaxWidth().background(p.papier(n.kleur), RoundedCornerShape(16.dp)).padding(16.dp)) {
+            SelectionContainer(Modifier.fillMaxWidth().background(p.vlak, RoundedCornerShape(20.dp)).padding(16.dp)) {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    if (v.titel.isNotEmpty()) Tekst(v.titel, 22, letters = Letters.groot)
+                    if (v.titel.isNotEmpty()) Tekst(v.titel, 21, dikte = FontWeight.Bold, letters = Letters.groot)
                     Tekst(leesbaar(v.lijst, v.tekst), 16)
                 }
             }
@@ -293,13 +405,10 @@ private fun Groep(titel: String, inhoud: @Composable ColumnScope.() -> Unit) {
 }
 
 @Composable
-private fun Instellingen(stand: Notitiestand, bijwerken: () -> Unit, sluit: () -> Unit) {
+private fun Instellingen(stand: Notitiestand, sluit: () -> Unit) {
     val p = LocalPalet.current
     val ik = stand.ik ?: return
-    Bladkop("Instellingen", sluit)
-    Groep("Weergave") {
-        Segmenten(listOf(Optie("systeem", "Systeem"), Optie("licht", "Licht"), Optie("donker", "Donker")), stand.thema) { stand.zetThema(it) }
-    }
+    Bladkop("Account", sluit)
     Groep("Jouw notities") {
         val cijfers = remember(stand.notities.size) {
             val n = stand.notities.values.filter { it.leeft }
@@ -312,8 +421,8 @@ private fun Instellingen(stand: Notitiestand, bijwerken: () -> Unit, sluit: () -
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             cijfers.forEach { (n, naam) ->
-                Column(Modifier.weight(1f).background(p.vlak2, RoundedCornerShape(14.dp)).padding(10.dp)) {
-                    Tekst(java.text.NumberFormat.getIntegerInstance(NL).format(n), 23, letters = Letters.groot, regels = 1)
+                Column(Modifier.weight(1f).background(p.chip, RoundedCornerShape(14.dp)).padding(10.dp)) {
+                    Tekst(java.text.NumberFormat.getIntegerInstance(NL).format(n), 21, dikte = FontWeight.Bold, letters = Letters.groot, regels = 1)
                     Tekst(naam, 12, p.stil, regels = 1)
                 }
             }
@@ -357,10 +466,6 @@ private fun Instellingen(stand: Notitiestand, bijwerken: () -> Unit, sluit: () -
         }
     }
     if (ik.beheerder) Groep("Gebruikers") { Gebruikers(stand, ik) }
-    Groep("App") {
-        Uitleg("Versie ${BuildConfig.VERSION_NAME} · nieuwe versies worden vanzelf geïnstalleerd")
-        Knop("Nu zoeken naar updates", klik = bijwerken)
-    }
     ZekerKnop("Uitloggen", Modifier.fillMaxWidth(), vraag = if (stand.wachtenden > 0) "Niet alles is online opgeslagen. Toch uitloggen?" else "Zeker weten?") { stand.logUit() }
 }
 

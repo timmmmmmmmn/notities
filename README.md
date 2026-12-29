@@ -40,6 +40,9 @@ Bij elke push die `android/` raakt, bouwt GitHub Actions een ondertekende APK en
 
 De app is los van de website gebouwd en praat rechtstreeks met de API. De balk komt uit Dartscheme (`ui/Balk.kt`).
 
+Het lettertype is Google Sans Flex (OFL, zie `android/licenties/`). De verlopen (`ui/Verloop.kt`) volgen de kleur
+van een notitie en van het tabblad. Lijsten kun je afvinken op de kaart zelf.
+
 Het glazen menu (`android/app/src/main/java/nl/timvanbergen/notities/glass`) is een port van
 [rit3zh/expo-glass-custom-menu](https://github.com/rit3zh/expo-glass-custom-menu) (MIT, zie `LICENSE` in die map).
 
