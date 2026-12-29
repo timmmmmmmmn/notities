@@ -12,7 +12,7 @@ Notities op je telefoon en je laptop: [notities.timvanbergen.nl](https://notitie
 - Werkt offline: alles staat ook op het apparaat en synchroniseert vanzelf zodra je weer online bent
 - Op twee apparaten tegelijk bewerkt? Dan blijven beide versies bewaard
 - Accounts met goedkeuring: de eerste gebruiker wordt beheerder, nieuwe accounts keurt die goed in Instellingen
-- Android-app met de website ingebouwd, een zwevende glazen navigatiebalk en glazen menu's (Android 13+),
+- Native Android-app (Kotlin en Jetpack Compose, geen WebView) met een zwevende balk, glazen menu's (Android 13+), lijst en notitie naast elkaar op tablets,
   snelkoppelingen op het app-icoon, tekst delen naar Notities, en automatische updates op de achtergrond
 
 ## Opbouw
@@ -22,7 +22,7 @@ Notities op je telefoon en je laptop: [notities.timvanbergen.nl](https://notitie
 | `src/` | Cloudflare Worker: de API (`/api/...`) |
 | `migrations/` | D1-database (`notities-db`) |
 | `public/` | De website (geen build-stap) |
-| `android/` | De Android-app (WebView + glazen menu) |
+| `android/` | De Android-app (Kotlin, Jetpack Compose) |
 
 ## Ontwikkelen
 
@@ -35,8 +35,10 @@ Online zetten: `npx wrangler d1 migrations apply DB --remote` (bij een nieuwe mi
 
 ## Android-app
 
-Bij elke push die `android/` of `public/` raakt, bouwt GitHub Actions een ondertekende APK en zet die bij
+Bij elke push die `android/` raakt, bouwt GitHub Actions een ondertekende APK en zet die bij
 [Releases](../../releases/latest). Download `Notities.apk` op je telefoon en installeer hem. Daarna downloadt de app nieuwe versies zelf en installeert ze zodra je de app wegzet.
+
+De app is los van de website gebouwd en praat rechtstreeks met de API. De balk komt uit Dartscheme (`ui/Balk.kt`).
 
 Het glazen menu (`android/app/src/main/java/nl/timvanbergen/notities/glass`) is een port van
 [rit3zh/expo-glass-custom-menu](https://github.com/rit3zh/expo-glass-custom-menu) (MIT, zie `LICENSE` in die map).

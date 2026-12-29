@@ -10,30 +10,27 @@ import android.net.Uri
 import android.os.Build
 import android.os.ParcelFileDescriptor
 import android.provider.OpenableColumns
-import android.webkit.WebResourceResponse
 import androidx.core.content.FileProvider
-import org.json.JSONArray
-import org.json.JSONObject
-import java.io.ByteArrayInputStream
-import java.io.ByteArrayOutputStream
 import java.io.File
 import kotlin.math.min
 import kotlin.math.roundToInt
 
+/** Een geopende PDF: per pagina de verhouding hoogte : breedte. */
+class PdfInfo(val id: String, val naam: String, val hoogtes: List<Float>)
+
 /**
  * PDF's openen met Notities: het bestand wordt in de app bewaard en de pagina's worden met
- * Androids eigen PdfRenderer als plaatjes getekend. De pagina zelf toont ze (/__pdf/<token>/<n>.jpg).
+ * Androids eigen PdfRenderer als plaatjes getekend (zie Pdfscherm.kt).
  */
 object Pdf {
-    private const val WIDTH = 1600
     private var token: String? = null
     private var file: File? = null
     private var name = "Document.pdf"
     private var renderer: PdfRenderer? = null
 
-    /** Kopieert de PDF uit de andere app en geeft de gegevens voor de pagina terug (of null). */
+    /** Kopieert de PDF uit de andere app en geeft de gegevens voor het scherm terug (of null). */
     @Synchronized
-    fun open(context: Context, uri: Uri): JSONObject? = runCatching {
+    fun open(context: Context, uri: Uri): PdfInfo? = runCatching {
         close()
         val dir = File(context.cacheDir, "pdf").apply { mkdirs() }
         dir.listFiles()?.forEach { it.delete() }
@@ -42,14 +39,14 @@ object Pdf {
         val copy = File(dir, "$id.pdf")
         context.contentResolver.openInputStream(uri)!!.use { input -> copy.outputStream().use { input.copyTo(it) } }
         val pdf = PdfRenderer(ParcelFileDescriptor.open(copy, ParcelFileDescriptor.MODE_READ_ONLY))
-        val pages = JSONArray()
+        val hoogtes = ArrayList<Float>()
         for (i in 0 until pdf.pageCount) {
-            pdf.openPage(i).use { pages.put(JSONObject().put("w", it.width).put("h", it.height)) }
+            pdf.openPage(i).use { hoogtes += it.height.toFloat() / it.width }
         }
         renderer = pdf
         file = copy
         token = id
-        JSONObject().put("token", id).put("name", name).put("pages", pages)
+        PdfInfo(id, name, hoogtes)
     }.getOrNull()
 
     private fun displayName(context: Context, uri: Uri): String? =
@@ -65,30 +62,18 @@ object Pdf {
         token = null
     }
 
-    /** /__pdf/<token>/<n>.jpg: één pagina als plaatje, zo breed dat inzoomen scherp blijft. */
+    /** Eén pagina als plaatje van [breedte] pixels breed. */
     @Synchronized
-    fun serve(path: String): WebResourceResponse? {
-        val parts = path.removePrefix("/__pdf/").split('/')
-        if (parts.size != 2 || parts[0] != token) return notFound()
-        val index = parts[1].substringBefore('.').toIntOrNull() ?: return notFound()
-        val pdf = renderer ?: return notFound()
-        if (index !in 0 until pdf.pageCount) return notFound()
-        val bytes = pdf.openPage(index).use { page ->
-            val scale = WIDTH.toFloat() / page.width
-            val w = WIDTH
-            val h = (page.height * scale).roundToInt().coerceAtMost(WIDTH * 3)
-            val bitmap = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
-            bitmap.eraseColor(Color.WHITE)
-            page.render(bitmap, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
-            val out = ByteArrayOutputStream()
-            bitmap.compress(Bitmap.CompressFormat.JPEG, 88, out)
-            bitmap.recycle()
-            out.toByteArray()
+    fun pagina(id: String, index: Int, breedte: Int): Bitmap? = runCatching {
+        val pdf = renderer?.takeIf { id == token && index in 0 until it.pageCount } ?: return null
+        pdf.openPage(index).use { page ->
+            val h = (page.height * breedte.toFloat() / page.width).roundToInt().coerceIn(1, breedte * 4)
+            Bitmap.createBitmap(breedte, h, Bitmap.Config.ARGB_8888).also {
+                it.eraseColor(Color.WHITE)
+                page.render(it, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+            }
         }
-        return WebResourceResponse("image/jpeg", null, 200, "OK", mapOf("Cache-Control" to "private, max-age=3600"), ByteArrayInputStream(bytes))
-    }
-
-    private fun notFound() = WebResourceResponse("text/plain", "utf-8", 404, "Not Found", emptyMap(), ByteArrayInputStream(ByteArray(0)))
+    }.getOrNull()
 
     /** De tekst uit de PDF (Android 15+); op oudere toestellen een lege tekst. */
     @Synchronized
