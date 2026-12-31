@@ -392,8 +392,9 @@ fun Paneel(
                 Box(Modifier.align(Alignment.TopCenter).padding(top = 8.dp).size(38.dp, 5.dp).background(LocalPalet.current.stil.copy(alpha = .45f), CircleShape))
                 Box(Modifier.padding(start = 14.dp, end = 14.dp, top = if (kop == null) 24.dp else 20.dp, bottom = if (kop == null) 0.dp else 8.dp)) { kop?.invoke() }
             }
+            val rol = rememberScrollState()
             Column(
-                Modifier.weight(1f, false).then(if (scroll) Modifier.verticalScroll(rememberScrollState()) else Modifier)
+                Modifier.weight(1f, false).then(if (scroll) Modifier.vervaag(rol, boven = 28.dp).verticalScroll(rol) else Modifier)
                     .padding(start = 16.dp, end = 16.dp, bottom = 18.dp).then(if (voet == null) Modifier.navigationBarsPadding() else Modifier),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
                 content = inhoud,

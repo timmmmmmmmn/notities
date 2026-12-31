@@ -166,7 +166,7 @@ private fun Lijst(stand: Notitiestand, rooster: LazyStaggeredGridState, breed: B
         Kop(stand)
         LazyVerticalStaggeredGrid(
             if (stand.kaarten) StaggeredGridCells.Adaptive(158.dp) else StaggeredGridCells.Adaptive(if (breed) 300.dp else 340.dp),
-            Modifier.fillMaxSize().imePadding(),
+            Modifier.fillMaxSize().imePadding().vervaag(rooster, onder = balkRuimte()),
             state = rooster,
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 2.dp, bottom = balkRuimte()),
             verticalItemSpacing = if (stand.kaarten) 8.dp else 6.dp,

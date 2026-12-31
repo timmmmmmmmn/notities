@@ -214,7 +214,7 @@ private fun Tekstinhoud(stand: Notitiestand, n: Notitie, leest: Boolean, veld: T
     }
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val hoogte = maxHeight
-        Column(Modifier.fillMaxSize().verticalScroll(scroll), horizontalAlignment = Alignment.CenterHorizontally) {
+        Column(Modifier.fillMaxSize().vervaag(scroll, onder = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + 72.dp).verticalScroll(scroll), horizontalAlignment = Alignment.CenterHorizontally) {
             Column(Modifier.kolom().padding(top = 8.dp)) {
                 Hoofd(stand, n) {
                     if (leest) stand.leesstand(n.id, false)
@@ -396,8 +396,9 @@ private fun Lijstinhoud(stand: Notitiestand, n: Notitie, titelveld: Tekstveld) {
             ) { Icoon(Iconen.close, 17.dp, p.stil, 2.2f) }
         }
     }
+    val rol = rememberLazyListState()
     LazyColumn(
-        Modifier.fillMaxSize(), rememberLazyListState(), horizontalAlignment = Alignment.CenterHorizontally,
+        Modifier.fillMaxSize().vervaag(rol, onder = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + 28.dp), rol, horizontalAlignment = Alignment.CenterHorizontally,
         contentPadding = PaddingValues(top = 8.dp, bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + 60.dp),
     ) {
         item("hoofd") {

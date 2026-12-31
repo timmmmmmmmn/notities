@@ -96,7 +96,7 @@ private fun Paginas(info: PdfInfo) {
             lijst.requestScrollToItem(lijst.firstVisibleItemIndex, ((lijst.firstVisibleItemScrollOffset + om.y) * f - om.y).roundToInt().coerceAtLeast(0))
         }
         LazyColumn(
-            Modifier.fillMaxSize().pointerInput(info.id) {
+            Modifier.fillMaxSize().vervaag(lijst).pointerInput(info.id) {
                 var uitrol: Job? = null
                 var vorigeTik = 0L
                 var vorigePlek = Offset.Zero
